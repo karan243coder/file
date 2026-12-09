@@ -187,7 +187,7 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:18px 16px 26p
 // Copy these from Supabase Dashboard > Settings > API
 const SUPABASE_URL = 'https://twuzwexmxunkawbmtid.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_gzS21v8SdWe9745DgehRaQ_J1ncxv0I';
-const BUCKET = 'files';        // Name of your private bucket
+const BUCKET = 'file';        // Name of your private bucket
 const SITE_PASSWORD = '';      // Optional password, e.g. '1234'. Leave empty = no password
 // =========================================
 
@@ -203,6 +203,7 @@ const shareSub = $('shareSub'), shareList = $('shareList');
 const dlAllBtn = $('dlAllBtn'), dlZipBtn = $('dlZipBtn'), backBtn = $('backBtn');
 
 const configured = SUPABASE_URL.indexOf('your-project-ref') === -1 &&
+                   SUPABASE_ANON_KEY.indexOf('PASTE_YOUR') === -1 &&
                    SUPABASE_ANON_KEY.indexOf('your-anon-key') === -1 &&
                    SUPABASE_ANON_KEY.length > 20;
 
@@ -555,21 +556,34 @@ async function copyText(text){
   }
 }
 
-uploadBtn.addEventListener('click', async () => {
-  if(uploading) return;
-  if(!configured){ showToast('⚠️ Supabase is not configured yet'); return; }
+const MAX_PARALLEL = 4;
+
+async function processQueue(includeErrors){
+  if(uploading || !configured) return;
   uploading = true;
   render();
-  for(const item of files){
-    if(item.status === 'ready' || item.status === 'error'){
-      await uploadOne(item);
-    }
-  }
+  do{
+    const queue = files.filter(i => i.status === 'ready' || (includeErrors && i.status === 'error'));
+    if(!queue.length) break;
+    const workers = Array.from({ length: Math.min(MAX_PARALLEL, queue.length) }, async () => {
+      while(queue.length){
+        const item = queue.shift();
+        if(!files.includes(item)) continue;
+        await uploadOne(item);
+      }
+    });
+    await Promise.all(workers);
+  }while(files.some(i => i.status === 'ready'));
   uploading = false;
   render();
   loadMyFiles();
   const done = files.filter(i => i.status === 'done').length;
-  showToast(done === files.length ? '🎉 All files uploaded!' : 'Upload complete: ' + done + '/' + files.length);
+  if(done) showToast(done === files.length ? '🎉 All files uploaded!' : 'Upload complete: ' + done + '/' + files.length);
+}
+
+uploadBtn.addEventListener('click', () => {
+  if(!configured){ showToast('⚠️ Supabase is not configured yet'); return; }
+  processQueue(true);
 });
 
 shareAllBtn.addEventListener('click', () => {
@@ -762,6 +776,5 @@ if(shareItems){
 }
 render();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a67131219c860c28',t:'MTc5Njc4OTc2MA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a67131219c860c28',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-</body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a67142a69f629993',t:'MTc5Njc5MDQ3Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a67142a69f629993',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
