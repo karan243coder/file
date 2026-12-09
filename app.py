@@ -10,6 +10,7 @@ import time
 import secrets
 import string
 import zipfile
+import mimetypes
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
@@ -217,6 +218,7 @@ def info(code):
                 "name": x["name"],
                 "size": x["size"],
                 "download_url": f"{base_url}/api/download/{code}/{x['index']}",
+                "preview_url": f"{base_url}/api/preview/{code}/{x['index']}",
             }
             for x in meta["files"]
         ],
@@ -283,6 +285,48 @@ def download_single(code, file_index):
         download_name=target["name"],
         mimetype=target.get("content_type") or "application/octet-stream",
     )
+
+
+
+def guess_mimetype(filename, fallback="application/octet-stream"):
+    """Guess correct mimetype from extension so browser can preview inline."""
+    mime, _ = mimetypes.guess_type(filename)
+    return mime or fallback
+
+
+@app.route("/api/preview/<code>/<int:file_index>")
+def preview_single(code, file_index):
+    """Serve file INLINE so browser can preview (image, PDF, video, audio, text)."""
+    meta = load_meta(code)
+    if not meta:
+        return jsonify({"error": "Not found."}), 404
+    if is_expired(meta):
+        delete_code(code)
+        return jsonify({"error": "Expired."}), 404
+
+    target = None
+    for x in meta["files"]:
+        if x["index"] == file_index:
+            target = x
+            break
+    if not target:
+        return jsonify({"error": "File not found."}), 404
+
+    src = UPLOAD_DIR / code / target["stored_name"]
+    if not src.exists():
+        return jsonify({"error": "File missing."}), 404
+
+    mime = guess_mimetype(target["name"], target.get("content_type") or "application/octet-stream")
+    # Inline = browser preview, NOT forced download
+    response = send_file(
+        str(src),
+        as_attachment=False,
+        download_name=target["name"],
+        mimetype=mime,
+    )
+    response.headers["Content-Disposition"] = f'inline; filename="{target["name"]}"'
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @app.route("/api/delete/<code>", methods=["DELETE"])
